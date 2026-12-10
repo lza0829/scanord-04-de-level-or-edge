@@ -4,3 +4,6 @@ de_high_in_window=1
 blank_xy_must_zero=1
 max_x=15
 max_y=7
+de_level_active_beats=128
+de_edge_active_beats=8
+de_edge_far_below_area=1

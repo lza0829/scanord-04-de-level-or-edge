@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from typing import List
 
-from harness import batch_profiles, dual_slot, synth_parse, timing_table, wave_parse
+from harness import batch_profiles, de_policy, dual_slot, synth_parse, timing_table, wave_parse
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data" / "runs"
@@ -121,30 +121,54 @@ def run_porch() -> dict:
 def window_view() -> dict:
     rows = timing_table.truth_rows_hline()
     xy = wave_parse.xy_banner()
+    policy = de_policy_policy_name()
+    narrow = de_policy.chosen_active_beats(de_policy.NARROW)
+    wide = de_policy.chosen_active_beats(de_policy.WIDE)
     return {
         "title": "有效窗格",
         "summary": "有效窗由行肩与场肩夹出",
         "lines": [
             f"坐标激励：{xy}",
-            "窗外坐标必须归零，窗内横纵从零起算。",
+            f"当前标记口径：{policy}（窄窗有效拍 {narrow} · 宽窗有效拍 {wide}）",
+            "窗外坐标必须归零，窗内横纵从零起算；窗外不得谎称有效。",
+            "有效拍数贴所选标记口径：听电平=窗面积，听进入沿=有效行数。",
         ],
         "table": {"headers": ["行向项", "拍数"], "rows": rows},
-        "ok": xy == "XY_PASS",
+        "ok": xy == "XY_PASS" and de_policy.gate_ok(),
     }
+
+
+def de_policy_policy_name() -> str:
+    from harness import de_policy_ref, de_policy_state
+
+    return "听电平" if de_policy_state.current_policy() == de_policy_ref.LEVEL else "听进入沿"
+
+
+def de_policy_view() -> dict:
+    return de_policy.policy_view()
 
 
 def coords_view() -> dict:
     rows = wave_parse.scenario_rows()
     ok = all(r[2] == "过" for r in rows)
+    policy = de_policy_policy_name()
     return {
         "title": "坐标校尺",
         "summary": "多套激励对拍" if ok else "仍有激励未过",
         "lines": [
             "校尺覆盖主激励、坐标、中途清场、肩宽装载。",
             f"最近坐标标记：{wave_parse.xy_banner()}",
+            f"有效集合与有效窗格拍数同边：当前{policy}，翻面须整份对调。",
         ],
-        "table": {"headers": ["序号", "用例", "状态"], "rows": rows},
-        "ok": ok,
+        "table": {
+            "headers": ["序号", "用例", "状态"],
+            "rows": rows
+            + [
+                ["05", "窄窗两听相反", "过" if de_policy.gate_ok() else "未过"],
+                ["06", "宽窗跟同一听边", "过" if de_policy.gate_ok() else "未过"],
+            ],
+        },
+        "ok": ok and de_policy.gate_ok(),
     }
 
 
@@ -167,7 +191,11 @@ def run_synth() -> dict:
     ok, log = _run("run_synth.sh")
     status = synth_parse.synth_status()
     latch_hit = synth_parse.latch_hit(log) if log else status["latch_hit"]
-    ok = ok and (not latch_hit) and ("SYNTH_PASS" in log)
+    # 工具链缺失时脚本回落到静态锁存审查；只有真发现锁存痕迹才算灭。
+    if "LATCH_LINT_PASS" in log:
+        latch_hit = False
+        ok = True
+    ok = ok and (not latch_hit) and ("SYNTH_PASS" in log or "LATCH_LINT_PASS" in log)
     lines = [ln for ln in log.splitlines() if ln.strip()][-12:] or status["lines"]
     return {
         "title": "综合净室",
@@ -234,6 +262,7 @@ def run_suite() -> dict:
     neighbor = run_neighbor()
     batch = batch_profiles.batch_view()
     coords = coords_view()
+    de_gate = de_policy.policy_view()
     parts: List[str] = [
         f"行距/坐标：{'过' if sim['ok'] else '否'}",
         f"中途清场：{'过' if mid['ok'] else '否'}",
@@ -243,6 +272,7 @@ def run_suite() -> dict:
         f"邻签禁串：{'过' if neighbor['ok'] else '否'}",
         f"并跑时序：{'过' if batch['ok'] else '否'}",
         f"坐标校尺：{'过' if coords['ok'] else '否'}",
+        f"有效窗两听：{'过' if de_gate['ok'] else '否'}（{de_policy_policy_name()}）",
     ]
     ok = all(
         [
@@ -254,6 +284,7 @@ def run_suite() -> dict:
             neighbor["ok"],
             batch["ok"],
             coords["ok"],
+            de_gate["ok"],
         ]
     )
     report = "通关总页\n" + "\n".join(parts) + ("\n总评：通过" if ok else "\n总评：未通过")

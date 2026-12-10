@@ -19,6 +19,7 @@ const NAV = [
   ["/sync", "同步脉宽"],
   ["/porch", "消隐肩宽"],
   ["/window", "有效窗格"],
+  ["/de-policy", "有效窗两听"],
   ["/coords", "坐标校尺"],
   ["/synth", "综合净室"],
   ["/dual", "双册对读"],
@@ -155,6 +156,47 @@ function Shell({ children }) {
   );
 }
 
+function DePolicyPage() {
+  const { data, err, busy, load } = useUi("/api/de-policy");
+  const [acting, setActing] = useState(false);
+  const act = useCallback(
+    async (path) => {
+      setActing(true);
+      try {
+        await api(path, { method: "POST", body: "{}" });
+        await load();
+      } catch (e) {
+        // 刷新页会带出后端 summary
+      } finally {
+        setActing(false);
+      }
+    },
+    [load]
+  );
+  return (
+    <Panel
+      title="有效窗两听"
+      data={data}
+      err={err}
+      busy={busy}
+      onRefresh={load}
+      extra={
+        <>
+          <button type="button" disabled={acting} onClick={() => act("/api/de-policy/select/level")}>
+            听电平
+          </button>
+          <button type="button" disabled={acting} onClick={() => act("/api/de-policy/select/edge")}>
+            听进入沿
+          </button>
+          <button type="button" disabled={acting} onClick={() => act("/api/de-policy/flip")}>
+            翻面对调
+          </button>
+        </>
+      }
+    />
+  );
+}
+
 export default function App() {
   return (
     <Shell>
@@ -165,6 +207,7 @@ export default function App() {
         <Route path="/sync" element={<Page title="同步脉宽" path="/api/sync" />} />
         <Route path="/porch" element={<Page title="消隐肩宽" path="/api/porch" method="POST" runLabel="跑肩宽" />} />
         <Route path="/window" element={<Page title="有效窗格" path="/api/window" />} />
+        <Route path="/de-policy" element={<DePolicyPage />} />
         <Route path="/coords" element={<Page title="坐标校尺" path="/api/coords" />} />
         <Route path="/synth" element={<Page title="综合净室" path="/api/synth" method="POST" runLabel="跑综合" />} />
         <Route path="/dual" element={<Page title="双册对读" path="/api/dual" />} />

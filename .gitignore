@@ -1,0 +1,8 @@
+# 生成的运行产物与缓存
+data/runs/
+__pycache__/
+*.pyc
+frontend/node_modules/
+frontend/dist/
+*.vvp
+*.vcd

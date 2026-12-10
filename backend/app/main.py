@@ -9,7 +9,8 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from harness import dual_slot, suite
+from harness import de_policy, dual_slot, suite
+from harness.de_policy_ref import EDGE, LEVEL
 
 app = FastAPI(title="场序", version="0.2.0")
 app.add_middleware(
@@ -75,6 +76,30 @@ def api_porch():
 @app.get("/api/window")
 def api_window():
     return ui_only(suite.window_view())
+
+
+@app.get("/api/de-policy")
+def api_de_policy():
+    return ui_only(de_policy.policy_view())
+
+
+@app.post("/api/de-policy/select/{policy}")
+def api_de_policy_select(policy: str):
+    if policy not in (LEVEL, EDGE):
+        return ui_only(
+            {
+                "title": "有效窗两听",
+                "summary": f"未知口径：{policy}",
+                "lines": ["口径只允许 level 或 edge。"],
+                "ok": False,
+            }
+        )
+    return ui_only(de_policy.select_view(policy))
+
+
+@app.post("/api/de-policy/flip")
+def api_de_policy_flip():
+    return ui_only(de_policy.flip_view())
 
 
 @app.get("/api/coords")
